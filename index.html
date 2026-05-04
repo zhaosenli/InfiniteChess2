@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Infinite Chess (Touchscreen)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, touch-action=none">
+<style>
+    body {
+        font-family: monospace;
+        background:#111;
+        color:#eee;
+        padding:0;
+        margin:0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        grid-template-rows: 60px 1fr;
+        height: 100vh;
+        box-sizing: border-box;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+    #leftPane {
+        grid-column: 1;
+        grid-row: 2;
+        overflow: hidden;
+        padding: 0;
+        min-height: 0;
+        display: flex;
+        align-items: stretch;
+        justify-content: stretch;
+    }
+    #sidebarContainer {
+        grid-column: 2;
+        grid-row: 2;
+        display: flex;
+        flex-direction: column;
+        border-left: 1px solid #444;
+        background: #111;
+        min-height: 0;
+    }
+    #sidebar {
+        flex: 1 1 auto;
+        overflow-y: auto;
+        border:1px solid #444;
+        padding:10px;
+        background:#222;
+        display:none;
+    }
+    #log {
+        flex: 1 0 40%;
+        margin: 10px;
+        border:1px solid #444;
+        padding:10px;
+        overflow-y:scroll;
+        background:#000;
+        white-space: pre;
+    }
+    #status {
+        flex: 0 0 auto;
+        margin: 10px;
+        padding:15px;
+        border:1px solid #444;
+        background:#222;
+        font-size: 16px;
+        font-weight: bold;
+        text-align: center;
+        color: #9cf;
+    }
+    #gameInfo {
+        flex: 1 1 auto;
+        margin: 10px;
+        padding:10px;
+        border:1px solid #444;
+        overflow-y:auto;
+        background:#222;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+    .controls {
+        padding: 8px;
+        margin-top: 10px;
+        background: #111;
+        border: 1px solid #444;
+        font-size: 12px;
+    }
+    .controls button {
+        display: block;
+        width: 100%;
+        padding: 8px;
+        margin: 4px 0;
+        background: #333;
+        color: #eee;
+        border: 1px solid #555;
+        cursor: pointer;
+        border-radius: 3px;
+        font-size: 12px;
+    }
+    .controls button:active {
+        background: #555;
+    }
+
+    .sectionTitle {
+        font-weight:bold;
+        font-size:14px;
+        margin-top:10px;
+        margin-bottom:5px;
+        color:#9cf;
+    }
+
+    :root {
+        --zoom: 1;
+    }
+    .board-container {
+        display: grid;
+        grid-template-columns: 40px 1fr;
+        grid-template-rows: 40px 1fr;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: auto;
+    }
+    .label-row {
+        display: grid;
+    }
+    .label-row div {
+        text-align: center;
+        font-weight: bold;
+        font-size: 12px;
+        user-select: none;
+    }
+    .main-row {
+        display: flex;
+    }
+    .label-col {
+        display: grid;
+    }
+    .label-col div {
+        text-align: center;
+        font-weight: bold;
+        font-size: 12px;
+        user-select: none;
+    }
+    #board {
+        display: grid;
+        border: 2px solid #444;
+        cursor: grab;
+        touch-action: none;
+        transition: all 0.2s ease-out;
+    }
+    #board.grabbing {
+        cursor: grabbing;
+    }
+    .square {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        font-size: 24px;
+        background: #f0d9b5;
+        border: 1px solid #444;
+        position: relative;
+        touch-action: none;
+    }
+    .square.black {
+        background: #b58863;
+    }
+    .square.selected {
+        box-shadow: inset 0 0 10px #ff0;
+    }
+    .square.highlight {
+        box-shadow: inset 0 0 8px #0f0;
+    }
+</style>
+</head>
+<body>
+
+<h2 style="grid-column: 1 / -1; grid-row: 1; text-align: center; margin: 0; padding: 10px;">Infinite Chess — Touchscreen Interface</h2>
+
+<div id="leftPane">
+    <div id="boardContainer"></div>
+</div>
+
+<div id="sidebarContainer">
+    <div id="status">--</div>
+    <div id="gameInfo">
+        <div class="sectionTitle">Piece Information</div>
+        <div id="selectedPieceInfo" style="font-size: 11px; margin-top: 5px;">Tap a piece to select</div>
+        <div class="sectionTitle">Captured Pieces</div>
+        <div id="capturedBox">White:  
+Black:  </div>
+        <div class="sectionTitle">Controls</div>
+        <div class="controls">
+            <button onclick="centerBoard()">Center</button>
+            <button onclick="resetGame()">Reset Game</button>
+            <button onclick="undoMove()">Undo</button>
+            <button onclick="claimDraw()">Claim Draw</button>
+        </div>
+        <div class="sectionTitle">Go To Coordinates</div>
+        <div style="margin-top: 5px;">
+            <input type="text" id="gotoInput" placeholder="x,y" style="width: 60px; font-size: 11px;" onkeydown="if(event.key==='Enter') gotoCoordinates()">
+            <button onclick="gotoCoordinates()" style="font-size: 11px; padding: 2px 4px;">Go</button>
+        </div>
+        <div class="sectionTitle">Touch Help</div>
+        <div style="font-size: 11px; margin-top: 5px; line-height: 1.4;">
+            • Tap piece to select<br/>
+            • Tap destination to move<br/>
+            • Drag to pan board<br/>
+            • Pinch to zoom<br/>
+            • Green = possible move
+        </div>
+    </div>
+</div>
+
+<script>
+// ================================================================
+// INFINITE CHESS ENGINE WITH STRICT MOVE/CAPTURE
+// ================================================================
+let pieces = {};
+let turn = "w";
+let history = [];
+let capturedWhite = [];
+let capturedBlack = [];
+
+let selectedPiece = null;
+let hightlightedSquares = [];
+let hightlightedSet = new Set(); // For O(1) lookup
+
+let viewCenterX = 3.5;
+let viewCenterY = 3.5;
+let baseTileSize = 40; // Base tile size in pixels (controls zoom)
+let zoom = 1;
+
+let isDragging = false;
+let startMouseX, startMouseY;
+let startCenterX, startCenterY;
+let lastTouchDistance = 0;
+
+// Draw conditions
+let moveCount = 0;
+let halfMoveClock = 0; // moves since last capture or pawn move
+let positionHistory = {}; // count of positions for repetition
+
+// En passant
+let lastDoubleMovePawn = null;
+
+// unicode mapping
+const pieceSymbols = {
+    "wP":"♙","wN":"♘","wB":"♗","wR":"♖","wQ":"♕","wK":"♔",
+    "bP":"♟","bN":"♞","bB":"♝","bR":"♜","bQ":"♛","bK":"♚"
+};
+
+// ------------------------------------------------
+function updateStatus() {
+    const box = document.getElementById("status");
+    box.textContent = (turn === "w" ? "White" : "Black") + "'s Turn";
+}
+
+function add(id, type, x, y) {
+    pieces[id] = { id, type, x, y, unmoved: true };
+}
+
+function pieceAt(x, y) {
+    for (let id in pieces) {
+        const p = pieces[id];
+        if (p.x === x && p.y === y) return p;
+    }
+    return null;
+}
+
+function isEnemy(a, b) {
+    return a.type[0] !== b.type[0];
+}
+
+function updateCapturedBox() {
+    const box = document.getElementById("capturedBox");
+    box.textContent =
+        "White: " + capturedWhite.join(" ") + "\n" +
+        "Black: " + capturedBlack.join(" ");
+}
+
+// ------------------------------------------------
+// GAME SETUP
+// ------------------------------------------------
+function setup() {
+    pieces = {};
+    turn = "w";
+    history = [];
+    capturedWhite = [];
+    capturedBlack = [];
+    selectedPiece = null;
+    hightlightedSquares = [];
+    hightlightedSet.clear();
+    moveCount = 0;
+    halfMoveClock = 0;
+    positionHistory = {};
+    lastDoubleMovePawn = null;
+    updateCapturedBox();
+    updateStatus();
+
+    const back = ["R","N","B","Q","K","B","N","R"];
+
+    // White
+    for (let i = 0; i < 8; i++) {
+        add("w" + back[i] + (i+1), "w" + back[i], i, 0);
+        add("wP" + (i+1), "wP", i, 1);
+    }
+
+    // Black
+    for (let i = 0; i < 8; i++) {
+        add("b" + back[i] + (i+1), "b" + back[i], i, 7);
+        add("bP" + (i+1), "bP", i, 6);
+    }
+
+    // Record initial position
+    let pos = serializePosition();
+    positionHistory[pos] = 1;
+
+    updateBoard();
+}
+
+function updateBoard() {
+    const container = document.getElementById("boardContainer");
+    container.innerHTML = "";
+
+    const paneRect = document.getElementById("leftPane").getBoundingClientRect();
+    const maxBoardWidth = Math.max(100, paneRect.width - 40);
+    const maxBoardHeight = Math.max(100, paneRect.height - 40);
+
+    // Calculate how many squares fit based on tile size
+    const tilesWide = Math.floor(maxBoardWidth / baseTileSize);
+    const tilesHigh = Math.floor(maxBoardHeight / baseTileSize);
+    
+    // Calculate viewSize to show roughly tilesWide/2 squares in each direction
+    let viewSize = Math.max(1, Math.floor(Math.min(tilesWide, tilesHigh) / 2));
+    
+    // Ensure minimum 8x8 view for usability
+    viewSize = Math.max(8, viewSize);
+    
+    // Cap viewSize for performance (prevents lag with too many DOM elements)
+    viewSize = Math.min(viewSize, 50);
+
+    const minX = Math.floor(viewCenterX - viewSize);
+    const maxX = Math.floor(viewCenterX + viewSize);
+    const minY = Math.floor(viewCenterY - viewSize);
+    const maxY = Math.floor(viewCenterY + viewSize);
+
+    const width = maxX - minX + 1;
+    const height = maxY - minY + 1;
+
+    const tileSize = baseTileSize;
+    
+    // Calculate label spacing: aim for approximately 5-8 labels per axis
+    let labelSpacing = 1;
+    const targetLabelCount = 6;
+    if (viewSize * 2 > targetLabelCount) {
+        labelSpacing = Math.ceil((viewSize * 2) / targetLabelCount);
+        // Round to reasonable intervals: 1, 2, 5, 10, 20, 50, 100...
+        const powers = [1, 2, 5];
+        const magnitude = Math.pow(10, Math.floor(Math.log10(labelSpacing)));
+        labelSpacing = powers.find(p => p * magnitude >= labelSpacing) * magnitude;
+    }
+
+    const topRow = document.createElement("div");
+    topRow.style.display = "grid";
+    topRow.style.gridTemplateColumns = `40px repeat(${width}, ${tileSize}px)`;
+    topRow.style.margin = "0";
+    topRow.style.padding = "0";
+
+    const corner = document.createElement("div");
+    corner.style.width = "40px";
+    corner.style.height = `${tileSize}px`;
+    topRow.appendChild(corner);
+
+    for (let x = minX; x <= maxX; x++) {
+        const label = document.createElement("div");
+        // Only show label if it's a multiple of labelSpacing
+        if (x % labelSpacing === 0) {
+            label.textContent = x;
+        }
+        label.style.width = `${tileSize}px`;
+        label.style.height = `${tileSize}px`;
+        label.style.lineHeight = `${tileSize}px`;
+        label.style.textAlign = "center";
+        label.style.userSelect = "none";
+        label.style.fontSize = "12px";
+        topRow.appendChild(label);
+    }
+
+    container.appendChild(topRow);
+
+    const boardArea = document.createElement("div");
+    boardArea.style.display = "flex";
+
+    const leftCol = document.createElement("div");
+    leftCol.style.display = "grid";
+    leftCol.style.gridTemplateRows = `repeat(${height}, ${tileSize}px)`;
+
+    for (let y = maxY; y >= minY; y--) {
+        const label = document.createElement("div");
+        // Only show label if it's a multiple of labelSpacing
+        if (y % labelSpacing === 0) {
+            label.textContent = y;
+        }
+        label.style.width = "40px";
+        label.style.height = `${tileSize}px`;
+        label.style.lineHeight = `${tileSize}px`;
+        label.style.textAlign = "center";
+        label.style.userSelect = "none";
+        label.style.fontSize = "12px";
+        leftCol.appendChild(label);
+    }
+
+    const boardDiv = document.createElement("div");
+    boardDiv.id = "board";
+    boardDiv.style.display = "grid";
+    boardDiv.style.gridTemplateColumns = `repeat(${width}, ${tileSize}px)`;
+    boardDiv.style.gridTemplateRows = `repeat(${height}, ${tileSize}px)`;
+    boardDiv.style.width = `${width * tileSize}px`;
+    boardDiv.style.height = `${height * tileSize}px`;
+
+    for (let y = maxY; y >= minY; y--) {
+        for (let x = minX; x <= maxX; x++) {
+            const square = document.createElement("div");
+            square.className = "square " + ((x + y) % 2 ? "black" : "white");
+            
+            // Use Set for O(1) lookup instead of array search
+            const isHighlighted = hightlightedSet.has(`${x},${y}`);
+            if (isHighlighted) square.classList.add("highlight");
+            
+            const isSelected = selectedPiece && selectedPiece.x === x && selectedPiece.y === y;
+            if (isSelected) square.classList.add("selected");
+            
+            const p = pieceAt(x, y);
+            if (p) {
+                square.textContent = pieceSymbols[p.type];
+                square.style.color = p.type[0] === 'w' ? 'white' : 'black';
+                square.style.textShadow = '1px 1px 0px rgba(0,0,0,0.5)';
+            }
+            
+            square.dataset.x = x;
+            square.dataset.y = y;
+            square.addEventListener("click", () => onSquareClick(x, y));
+            
+            boardDiv.appendChild(square);
+        }
+    }
+
+    boardArea.appendChild(leftCol);
+    boardArea.appendChild(boardDiv);
+    container.appendChild(boardArea);
+
+    attachEvents(boardDiv);
+}
+
+// ------------------------------------------------
+// MOVE SETS
+// ------------------------------------------------
+const knightMoves = [
+    [1,2],[2,1],[2,-1],[1,-2],
+    [-1,-2],[-2,-1],[-2,1],[-1,2]
+];
+const kingMoves = [
+    [1,0],[-1,0],[0,1],[0,-1],
+    [1,1],[1,-1],[-1,1],[-1,-1]
+];
+
+const rookDirs = [[1,0],[-1,0],[0,1],[0,-1]];
+const bishopDirs = [[1,1],[1,-1],[-1,1],[-1,-1]];
+const queenDirs = rookDirs.concat(bishopDirs);
+
+// ------------------------------------------------
+// PATH CHECK
+// ------------------------------------------------
+function clearPath(piece, tx, ty) {
+    let dx = tx - piece.x;
+    let dy = ty - piece.y;
+
+    let stepx = dx === 0 ? 0 : (dx > 0 ? 1 : -1);
+    let stepy = dy === 0 ? 0 : (dy > 0 ? 1 : -1);
+
+    if (stepx !== 0 && stepy !== 0 && Math.abs(dx) !== Math.abs(dy))
+        return false;
+
+    let x = piece.x + stepx;
+    let y = piece.y + stepy;
+
+    while (x !== tx || y !== ty) {
+        if (pieceAt(x,y)) return false;
+        x += stepx; y += stepy;
+    }
+    return true;
+}
+
+// ------------------------------------------------
+// CHECKING
+// ------------------------------------------------
+function kingOf(color) {
+    for (let id in pieces) {
+        let p = pieces[id];
+        if (p.type === color+"K") return p;
+    }
+    return null;
+}
+
+function attacksSquare(piece, x, y) {
+    return isLegal(piece, x, y, true);
+}
+
+function inCheck(color) {
+    const k = kingOf(color);
+    if (!k) return false;
+
+    for (let id in pieces) {
+        let p = pieces[id];
+        if (p.type[0] !== color) {
+            if (attacksSquare(p, k.x, k.y)) return true;
+        }
+    }
+    return false;
+}
+
+// ------------------------------------------------
+// MOVE LEGALITY
+// ------------------------------------------------
+function isLegal(piece, tx, ty, includeAttacks=false) {
+    const sx = piece.x, sy = piece.y;
+    const type = piece.type;
+    let target = pieceAt(tx, ty);
+
+    // Pawn rules
+    if (type[1] === "P") {
+        const dir = type[0] === "w" ? 1 : -1;
+        const startRank = type[0] === "w" ? 1 : 6;
+
+        if (!includeAttacks) {
+            if (tx === sx && ty === sy + dir && !target) return true;
+            if (sx === tx &&
+                sy === startRank &&
+                ty === sy + 2*dir &&
+                !pieceAt(sx, sy+dir) &&
+                !target) return true;
+        }
+
+        // Pawn attack
+        if (Math.abs(tx - sx) === 1 && ty === sy + dir) {
+            if (includeAttacks) return true;
+            if (target && isEnemy(piece, target)) return true;
+            // En passant
+            if (!target && lastDoubleMovePawn && pieces[lastDoubleMovePawn] && 
+                pieces[lastDoubleMovePawn].x === tx && pieces[lastDoubleMovePawn].y === sy && 
+                isEnemy(piece, pieces[lastDoubleMovePawn])) return true;
+        }
+        return false;
+    }
+
+    // Knight
+    if (type[1] === "N") {
+        for (let m of knightMoves)
+            if (tx === sx + m[0] && ty === sy + m[1]) return true;
+        return false;
+    }
+
+    // King
+    if (type[1] === "K") {
+        for (let m of kingMoves)
+            if (tx === sx + m[0] && ty === sy + m[1]) return true;
+        return false;
+    }
+
+    // Bishop
+    if (type[1] === "B") {
+        if (Math.abs(tx - sx) !== Math.abs(ty - sy)) return false;
+        if (!clearPath(piece, tx, ty)) return false;
+        return true;
+    }
+
+    // Rook
+    if (type[1] === "R") {
+        if (tx !== sx && ty !== sy) return false;
+        if (!clearPath(piece, tx, ty)) return false;
+        return true;
+    }
+
+    // Queen
+    if (type[1] === "Q") {
+        const dx = tx - sx, dy = ty - sy;
+        const straight = (dx === 0 || dy === 0);
+        const diag = (Math.abs(dx) === Math.abs(dy));
+        if (!straight && !diag) return false;
+        if (!clearPath(piece, tx, ty)) return false;
+        return true;
+    }
+
+    return false;
+}
+
+// ------------------------------------------------
+// LEGAL MOVES FOR CHECKMATE TESTING
+// ------------------------------------------------
+function getLegalMoves(piece) {
+    const moves = [];
+    const type = piece.type;
+    const sx = piece.x, sy = piece.y;
+
+    if (type[1] === "P") {
+        const dir = type[0] === "w" ? 1 : -1;
+        const startRank = type[0] === "w" ? 1 : 6;
+
+        // Forward moves
+        if (!pieceAt(sx, sy + dir)) {
+            moves.push([sx, sy + dir]);
+            if (sy === startRank && !pieceAt(sx, sy + 2*dir)) {
+                moves.push([sx, sy + 2*dir]);
+            }
+        }
+
+        // Captures
+        for (let dx of [-1, 1]) {
+            const tx = sx + dx, ty = sy + dir;
+            const target = pieceAt(tx, ty);
+            if (target && isEnemy(piece, target)) {
+                moves.push([tx, ty]);
+            }
+        }
+
+        // En passant
+        for (let dx of [-1, 1]) {
+            const tx = sx + dx, ty = sy + dir;
+            if (!pieceAt(tx, ty) && lastDoubleMovePawn && pieces[lastDoubleMovePawn] && 
+                pieces[lastDoubleMovePawn].x === tx && pieces[lastDoubleMovePawn].y === sy && 
+                isEnemy(piece, pieces[lastDoubleMovePawn])) {
+                moves.push([tx, ty]);
+            }
+        }
+    } else if (type[1] === "N") {
+        for (let [dx, dy] of knightMoves) {
+            const tx = sx + dx, ty = sy + dy;
+            if (!pieceAt(tx, ty) || isEnemy(piece, pieceAt(tx, ty))) {
+                moves.push([tx, ty]);
+            }
+        }
+    } else if (type[1] === "K") {
+        for (let [dx, dy] of kingMoves) {
+            const tx = sx + dx, ty = sy + dy;
+            if (!pieceAt(tx, ty) || isEnemy(piece, pieceAt(tx, ty))) {
+                moves.push([tx, ty]);
+            }
+        }
+        // Castling moves
+        if (piece.unmoved) {
+            if (type[0] === "w" && sx === 4 && sy === 0) {
+                // Kingside
+                if (pieces["wR8"] && pieces["wR8"].unmoved && pieces["wR8"].x === 7 && pieces["wR8"].y === 0 &&
+                    !pieceAt(5,0) && !pieceAt(6,0) &&
+                    !squareAttacked("w",4,0) && !squareAttacked("w",5,0) && !squareAttacked("w",6,0)) {
+                    moves.push([6, 0]);
+                }
+                // Queenside
+                if (pieces["wR1"] && pieces["wR1"].unmoved && pieces["wR1"].x === 0 && pieces["wR1"].y === 0 &&
+                    !pieceAt(1,0) && !pieceAt(2,0) && !pieceAt(3,0) &&
+                    !squareAttacked("w",4,0) && !squareAttacked("w",3,0) && !squareAttacked("w",2,0)) {
+                    moves.push([2, 0]);
+                }
+            } else if (type[0] === "b" && sx === 4 && sy === 7) {
+                // Kingside
+                if (pieces["bR8"] && pieces["bR8"].unmoved && pieces["bR8"].x === 7 && pieces["bR8"].y === 7 &&
+                    !pieceAt(5,7) && !pieceAt(6,7) &&
+                    !squareAttacked("b",4,7) && !squareAttacked("b",5,7) && !squareAttacked("b",6,7)) {
+                    moves.push([6, 7]);
+                }
+                // Queenside
+                if (pieces["bR1"] && pieces["bR1"].unmoved && pieces["bR1"].x === 0 && pieces["bR1"].y === 7 &&
+                    !pieceAt(1,7) && !pieceAt(2,7) && !pieceAt(3,7) &&
+                    !squareAttacked("b",4,7) && !squareAttacked("b",3,7) && !squareAttacked("b",2,7)) {
+                    moves.push([2, 7]);
+                }
+            }
+        }
+    } else if (type[1] === "B") {
+        for (let [dx, dy] of bishopDirs) {
+            for (let dist = 1; dist <= 200000; dist++) {
+                const tx = sx + dx * dist, ty = sy + dy * dist;
+                const target = pieceAt(tx, ty);
+                if (target) {
+                    if (isEnemy(piece, target)) moves.push([tx, ty]);
+                    break;
+                }
+                moves.push([tx, ty]);
+            }
+        }
+    } else if (type[1] === "R") {
+        for (let [dx, dy] of rookDirs) {
+            for (let dist = 1; dist <= 200000; dist++) {
+                const tx = sx + dx * dist, ty = sy + dy * dist;
+                const target = pieceAt(tx, ty);
+                if (target) {
+                    if (isEnemy(piece, target)) moves.push([tx, ty]);
+                    break;
+                }
+                moves.push([tx, ty]);
+            }
+        }
+    } else if (type[1] === "Q") {
+        for (let [dx, dy] of queenDirs) {
+            for (let dist = 1; dist <= 200000; dist++) {
+                const tx = sx + dx * dist, ty = sy + dy * dist;
+                const target = pieceAt(tx, ty);
+                if (target) {
+                    if (isEnemy(piece, target)) moves.push([tx, ty]);
+                    break;
+                }
+                moves.push([tx, ty]);
+            }
+        }
+    }
+
+    return moves;
+}
+
+function hasLegalMove(color) {
+    for (let id in pieces) {
+        let p = pieces[id];
+        if (p.type[0] !== color) continue;
+
+        const moves = getLegalMoves(p);
+        for (let [tx, ty] of moves) {
+            const saved = {x:p.x, y:p.y};
+            let cap = pieceAt(tx,ty);
+            let capSaved = null;
+            if (cap) { capSaved = pieces[cap.id]; delete pieces[cap.id]; }
+
+            // Handle castling
+            let rookMove = null;
+            if (p.type[1] === "K" && p.unmoved) {
+                if (p.type[0] === "w" && p.x === 4 && p.y === 0) {
+                    if (tx === 6 && ty === 0) {
+                        let rook = pieces["wR8"];
+                        if (rook) rookMove = {piece: rook, from: {x:rook.x, y:rook.y}, to: {x:5, y:0}};
+                    } else if (tx === 2 && ty === 0) {
+                        let rook = pieces["wR1"];
+                        if (rook) rookMove = {piece: rook, from: {x:rook.x, y:rook.y}, to: {x:3, y:0}};
+                    }
+                } else if (p.type[0] === "b" && p.x === 4 && p.y === 7) {
+                    if (tx === 6 && ty === 7) {
+                        let rook = pieces["bR8"];
+                        if (rook) rookMove = {piece: rook, from: {x:rook.x, y:rook.y}, to: {x:5, y:7}};
+                    } else if (tx === 2 && ty === 7) {
+                        let rook = pieces["bR1"];
+                        if (rook) rookMove = {piece: rook, from: {x:rook.x, y:rook.y}, to: {x:3, y:7}};
+                    }
+                }
+            }
+            let rookSaved = null;
+            if (rookMove) {
+                rookSaved = {x: rookMove.piece.x, y: rookMove.piece.y};
+                rookMove.piece.x = rookMove.to.x;
+                rookMove.piece.y = rookMove.to.y;
+            }
+
+            p.x = tx; p.y = ty;
+            let ok = !inCheck(color);
+
+            p.x = saved.x; p.y = saved.y;
+            if (capSaved) pieces[capSaved.id] = capSaved;
+            if (rookSaved) {
+                rookMove.piece.x = rookSaved.x;
+                rookMove.piece.y = rookSaved.y;
+            }
+
+            if (ok) return true;
+        }
+    }
+    return false;
+}
+
+// ------------------------------------------------
+// DRAW CONDITIONS
+// ------------------------------------------------
+function serializePosition() {
+    let pos = turn + "|";
+    let pieceList = [];
+    for (let id in pieces) {
+        let p = pieces[id];
+        pieceList.push(p.type + "@" + p.x + "," + p.y);
+    }
+    pieceList.sort();
+    pos += pieceList.join("|");
+    return pos;
+}
+
+function isInsufficientMaterial() {
+    let whitePieces = [];
+    let blackPieces = [];
+    for (let id in pieces) {
+        let p = pieces[id];
+        if (p.type[1] === "K") continue; // ignore kings
+        if (p.type[0] === "w") whitePieces.push(p.type[1]);
+        else blackPieces.push(p.type[1]);
+    }
+    
+    // If either side has a queen, rook, or pawn, sufficient material
+    if (whitePieces.some(p => ["Q","R","P"].includes(p)) || blackPieces.some(p => ["Q","R","P"].includes(p))) return false;
+    
+    // If either side has 2+ bishops or knights, sufficient
+    if (whitePieces.filter(p => p === "B").length >= 2 || whitePieces.filter(p => p === "N").length >= 2 ||
+        blackPieces.filter(p => p === "B").length >= 2 || blackPieces.filter(p => p === "N").length >= 2) return false;
+    
+    // If one side has bishop + knight, sufficient
+    if ((whitePieces.includes("B") && whitePieces.includes("N")) || (blackPieces.includes("B") && blackPieces.includes("N"))) return false;
+    
+    // Otherwise, insufficient
+    return true;
+}
+
+function checkDraws() {
+    // Update position history for repetition claims
+    let pos = serializePosition();
+    if (!positionHistory[pos]) positionHistory[pos] = 0;
+    positionHistory[pos]++;
+    
+    // Insufficient material (automatic)
+    if (isInsufficientMaterial()) {
+        alert("DRAW by insufficient material!");
+        return true;
+    }
+    
+    return false;
+}
+
+function checkState() {
+    let opponent = turn;
+    let check = inCheck(opponent);
+
+    if (check) {
+        if (!hasLegalMove(opponent))
+            alert("CHECKMATE! " + (opponent==="w"?"White":"Black") + " loses.");
+    } else {
+        if (!hasLegalMove(opponent))
+            alert("STALEMATE! " + (opponent==="w"?"White":"Black") + " has no moves.");
+    }
+    
+    // Check for draws
+    checkDraws();
+}
+
+// ------------------------------------------------
+// CASTLING
+// ------------------------------------------------
+function squareAttacked(color, x, y) {
+    let enemy = color === "w" ? "b" : "w";
+    for (let id in pieces) {
+        let p = pieces[id];
+        if (p.type[0] === enemy)
+            if (attacksSquare(p, x, y)) return true;
+    }
+    return false;
+}
+
+function tryCastle(piece, tx, ty) {
+    if (piece.type[1] !== "K") return false;
+    if (!piece.unmoved) return false;
+
+    if (piece.type[0] === "w") {
+        if (piece.x !== 4 || piece.y !== 0) return false;
+
+        if (tx === 6 && ty === 0) {
+            let rook = pieces["wR8"];
+            if (!rook || !rook.unmoved || rook.x !== 7 || rook.y !== 0) return false;
+            if (pieceAt(5,0) || pieceAt(6,0)) return false;
+            if (squareAttacked("w",4,0) || squareAttacked("w",5,0) || squareAttacked("w",6,0)) return false;
+            rook.x = 5;
+            piece.x = 6;
+            piece.unmoved = rook.unmoved = false;
+            return "castle";
+        }
+
+        if (tx === 2 && ty === 0) {
+            let rook = pieces["wR1"];
+            if (!rook || !rook.unmoved || rook.x !== 0 || rook.y !== 0) return false;
+            if (pieceAt(1,0) || pieceAt(2,0) || pieceAt(3,0)) return false;
+            if (squareAttacked("w",4,0) || squareAttacked("w",3,0) || squareAttacked("w",2,0)) return false;
+            rook.x = 3;
+            piece.x = 2;
+            piece.unmoved = rook.unmoved = false;
+            return "castle";
+        }
+    }
+
+    if (piece.type[0] === "b") {
+        if (piece.x !== 4 || piece.y !== 7) return false;
+
+        if (tx === 6 && ty === 7) {
+            let rook = pieces["bR8"];
+            if (!rook || !rook.unmoved || rook.x !== 7 || rook.y !== 7) return false;
+            if (pieceAt(5,7) || pieceAt(6,7)) return false;
+            if (squareAttacked("b",4,7) || squareAttacked("b",5,7) || squareAttacked("b",6,7)) return false;
+            rook.x = 5;
+            piece.x = 6;
+            piece.unmoved = rook.unmoved = false;
+            return "castle";
+        }
+
+        if (tx === 2 && ty === 7) {
+            let rook = pieces["bR1"];
+            if (!rook || !rook.unmoved || rook.x !== 0 || rook.y !== 7) return false;
+            if (pieceAt(1,7) || pieceAt(2,7) || pieceAt(3,7)) return false;
+            if (squareAttacked("b",4,7) || squareAttacked("b",3,7) || squareAttacked("b",2,7)) return false;
+            rook.x = 3;
+            piece.x = 2;
+            piece.unmoved = rook.unmoved = false;
+            return "castle";
+        }
+    }
+
+    return false;
+}
+
+// ------------------------------------------------
+// DO MOVE
+// ------------------------------------------------
+function doMove(tx, ty) {
+    if (!selectedPiece) return;
+
+    const id = selectedPiece.id;
+    const p = selectedPiece;
+    const fx = p.x;
+    const fy = p.y;
+
+    if (p.type[0] !== turn) {
+        alert("Not your turn.");
+        return;
+    }
+
+    let castle = tryCastle(p, tx, ty);
+    if (castle) {
+        history.push(`castle ${id}`);
+        halfMoveClock++;
+        moveCount++;
+        turn = turn === "w" ? "b" : "w";
+        selectedPiece = null;
+        hightlightedSquares = [];
+        hightlightedSet.clear();
+        updateStatus();
+        checkState();
+        updateBoard();
+        return;
+    }
+
+    let target = pieceAt(tx, ty);
+    const isCapture = !!target;
+
+    if (target && !isEnemy(p, target)) {
+        alert("Cannot capture your own piece.");
+        return;
+    }
+
+    if (!isLegal(p, tx, ty)) {
+        alert("Illegal move.");
+        return;
+    }
+
+    p.x = tx;
+    p.y = ty;
+
+    // Handle en passant
+    let enPassantCapture = null;
+    if (!isCapture && p.type[1] === "P" && Math.abs(tx - fx) === 1) {
+        enPassantCapture = pieces[lastDoubleMovePawn];
+        if (enPassantCapture) delete pieces[lastDoubleMovePawn];
+    }
+
+    // Remove captured piece before checking for check
+    let capSaved = null;
+    if (isCapture && target) {
+        capSaved = pieces[target.id];
+        delete pieces[target.id];
+    }
+
+    if (inCheck(turn)) {
+        p.x = fx; p.y = fy;
+        if (capSaved) pieces[capSaved.id] = capSaved;
+        if (enPassantCapture) pieces[enPassantCapture.id] = enPassantCapture;
+        alert("Illegal: king would be in check.");
+        return;
+    }
+
+    if (capSaved) {
+        if (turn === "w") capturedWhite.push(pieceSymbols[capSaved.type]);
+        else capturedBlack.push(pieceSymbols[capSaved.type]);
+        updateCapturedBox();
+        halfMoveClock = 0;
+    }
+
+    if (enPassantCapture) {
+        if (turn === "w") capturedWhite.push(pieceSymbols[enPassantCapture.type]);
+        else capturedBlack.push(pieceSymbols[enPassantCapture.type]);
+        updateCapturedBox();
+        halfMoveClock = 0;
+    }
+
+    p.unmoved = false;
+
+    // Pawn promotion
+    if (p.type[1] === "P") {
+        const promoteRank = p.type[0] === "w" ? 7 : 0;
+        if (p.y === promoteRank) {
+            let newType = prompt("Promote pawn to (Q/R/B/N):", "Q").toUpperCase();
+            if (!["Q","R","B","N"].includes(newType)) newType = "Q";
+            p.type = p.type[0] + newType;
+            p.id = p.id.replace("P", newType);
+        }
+    }
+
+    // Update draw counters
+    if (isCapture || enPassantCapture || p.type[1] === "P") {
+        halfMoveClock = 0;
+    } else {
+        halfMoveClock++;
+    }
+    moveCount++;
+
+    // Set en passant target
+    lastDoubleMovePawn = (p.type[1] === "P" && Math.abs(ty - fy) === 2) ? id : null;
+
+    turn = turn === "w" ? "b" : "w";
+    history.push(`${isCapture||enPassantCapture?"capture":"move"} ${id} ${fx},${fy} -> ${tx},${ty}`);
+
+    selectedPiece = null;
+    hightlightedSquares = [];
+    hightlightedSet.clear();
+    updateStatus();
+    checkState();
+    updateBoard();
+}
+
+// ------------------------------------------------
+// TOUCHSCREEN / CLICK HANDLERS
+// ------------------------------------------------
+function onSquareClick(x, y) {
+    const p = pieceAt(x, y);
+
+    if (selectedPiece) {
+        if (p && p.id === selectedPiece.id) {
+            selectedPiece = null;
+            hightlightedSquares = [];
+            hightlightedSet.clear();
+            updateBoard();
+            return;
+        }
+
+        if (hightlightedSet.has(`${x},${y}`)) {
+            doMove(x, y);
+            return;
+        }
+    }
+
+    if (p && p.type[0] === turn) {
+        selectedPiece = p;
+        const moves = getLegalMoves(p);
+        hightlightedSquares = moves;
+        
+        // Build Set for O(1) lookup
+        hightlightedSet.clear();
+        for (let move of moves) {
+            hightlightedSet.add(`${move[0]},${move[1]}`);
+        }
+        
+        const info = document.getElementById("selectedPieceInfo");
+        info.textContent = `${p.id} (${p.type}) at (${p.x},${p.y})`;
+        
+        updateBoard();
+    }
+}
+
+function centerBoard() {
+    viewCenterX = 0;
+    viewCenterY = 0;
+    updateBoard();
+}
+
+function gotoCoordinates() {
+    const input = document.getElementById("gotoInput").value.trim();
+    const match = input.match(/^(-?\d+),\s*(-?\d+)$/);
+    if (match) {
+        const x = parseInt(match[1]);
+        const y = parseInt(match[2]);
+        viewCenterX = x;
+        viewCenterY = y;
+        updateBoard();
+        document.getElementById("gotoInput").value = "";
+    } else {
+        alert("Invalid format. Use x,y (e.g., 5,3)");
+    }
+}
+
+function resetGame() {
+    if (confirm("Reset game?")) {
+        setup();
+    }
+}
+
+function undoMove() {
+    if (history.length === 0) {
+        alert("No moves to undo.");
+        return;
+    }
+    alert("Undo not yet implemented.");
+}
+
+function claimDraw() {
+    let pos = serializePosition();
+    let canClaim = false;
+    let reason = "";
+    
+    if (halfMoveClock >= 100) {
+        canClaim = true;
+        reason = "50-move rule";
+    } else if (positionHistory[pos] >= 3) {
+        canClaim = true;
+        reason = "repetition";
+    }
+    
+    if (canClaim) {
+        if (confirm(`Claim draw by ${reason}?`)) {
+            alert(`DRAW claimed by ${reason}!`);
+        }
+    } else {
+        alert("No draw can be claimed at this time.");
+    }
+}
+
+// ------------------------------------------------
+// BOARD TOUCH/MOUSE CONTROLS
+// ------------------------------------------------
+function attachEvents(boardDiv) {
+    let touches = [];
+
+    boardDiv.addEventListener("mousedown", (e) => {
+        isDragging = true;
+        startMouseX = e.clientX;
+        startMouseY = e.clientY;
+        startCenterX = viewCenterX;
+        startCenterY = viewCenterY;
+        boardDiv.classList.add("grabbing");
+        e.preventDefault();
+    });
+
+    boardDiv.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const deltaX = (e.clientX - startMouseX) / baseTileSize;
+        const deltaY = (startMouseY - e.clientY) / baseTileSize;
+        viewCenterX = startCenterX - deltaX;
+        viewCenterY = startCenterY - deltaY;
+        updateBoard();
+    });
+
+    boardDiv.addEventListener("mouseup", () => {
+        isDragging = false;
+        boardDiv.classList.remove("grabbing");
+    });
+
+    boardDiv.addEventListener("mouseleave", () => {
+        isDragging = false;
+        boardDiv.classList.remove("grabbing");
+    });
+
+    boardDiv.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const zoomFactor = 1.2;
+        const paneRect = document.getElementById("leftPane").getBoundingClientRect();
+        const maxBoardWidth = Math.max(100, paneRect.width - 40);
+        const maxTileSize = Math.floor(maxBoardWidth / 17);
+        if (e.deltaY > 0) {
+            baseTileSize = Math.max(5, baseTileSize / zoomFactor);
+        } else {
+            baseTileSize = Math.min(maxTileSize, baseTileSize * zoomFactor);
+        }
+        updateBoard();
+    });
+
+    // Touch events
+    boardDiv.addEventListener("touchstart", (e) => {
+        touches = Array.from(e.touches);
+        if (touches.length === 1) {
+            isDragging = true;
+            startMouseX = touches[0].clientX;
+            startMouseY = touches[0].clientY;
+            startCenterX = viewCenterX;
+            startCenterY = viewCenterY;
+        } else if (touches.length === 2) {
+            isDragging = false;
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            lastTouchDistance = Math.sqrt(dx * dx + dy * dy);
+        }
+        e.preventDefault();
+    }, false);
+
+    boardDiv.addEventListener("touchmove", (e) => {
+        touches = Array.from(e.touches);
+        if (touches.length === 1 && isDragging) {
+            const deltaX = (touches[0].clientX - startMouseX) / baseTileSize;
+            const deltaY = (startMouseY - touches[0].clientY) / baseTileSize;
+            viewCenterX = startCenterX - deltaX;
+            viewCenterY = startCenterY - deltaY;
+            updateBoard();
+        } else if (touches.length === 2) {
+            const dx = touches[0].clientX - touches[1].clientX;
+            const dy = touches[0].clientY - touches[1].clientY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            const zoomFactor = 1.1;
+            const paneRect = document.getElementById("leftPane").getBoundingClientRect();
+            const maxBoardWidth = Math.max(100, paneRect.width - 40);
+            const maxTileSize = Math.floor(maxBoardWidth / 17);
+            if (distance > lastTouchDistance + 10) {
+                baseTileSize = Math.max(5, baseTileSize / zoomFactor);
+                lastTouchDistance = distance;
+                updateBoard();
+            } else if (distance < lastTouchDistance - 10) {
+                baseTileSize = Math.min(maxTileSize, baseTileSize * zoomFactor);
+                lastTouchDistance = distance;
+                updateBoard();
+            }
+        }
+        e.preventDefault();
+    }, false);
+
+    boardDiv.addEventListener("touchend", (e) => {
+        touches = Array.from(e.touches);
+        if (touches.length < 2) {
+            isDragging = false;
+            lastTouchDistance = 0;
+        }
+        e.preventDefault();
+    }, false);
+}
+
+// ------------------------------------------------
+setup();
+</script>
+
+</body>
+</html>
